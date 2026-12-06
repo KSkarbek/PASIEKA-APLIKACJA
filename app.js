@@ -1,6 +1,6 @@
 // PASIEKA v11.0 - ALERTY, DASHBOARD, MIODOBRANIE W ARKUSZU, OPALITKI MATEK, DYKTOWANIE GŁOSOWE, CZERW NIE WIEM
 
-const DEFAULT_WEBHOOK = 'https://script.google.com/macros/s/AKfycbzPnyxsCd1qtle4cQWaH7b4xVmm7fTic2Cd0A2N4hdMQxlKKDbICO51-rblndVwrFEvGQ/exec';
+const DEFAULT_WEBHOOK = 'https://script.google.com/macros/s/AKfycbx7_Mq8e9vpM-ebc6aqED09BlWaJXEDsaT5de5la9q3Fi29CSbN0K_RkGieW45iJYWHZQ/exec';
 
 let lastActiveHiveTab = 'tab-dom';
 let currentTodoFilter = 'ALL'; // 'ALL' | 'PENDING' | 'DONE'
