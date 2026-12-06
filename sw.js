@@ -1,9 +1,9 @@
-const CACHE_NAME = 'pasieka-v10.0-sync';
+const CACHE_NAME = 'pasieka-v11.0-sync';
 const ASSETS = [
   './',
   './index.html',
-  './app.js?v=10.0',
-  './styles.css?v=10.0',
+  './app.js?v=11.0',
+  './styles.css?v=11.0',
   './manifest.json',
   'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
 ];

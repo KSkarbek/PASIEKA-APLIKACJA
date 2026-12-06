@@ -3,18 +3,234 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PASIEKA v10.0 - Asystent Pasieki</title>
+  <title>PASIEKA v11.0 - Asystent Pasieki</title>
 
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐝</text></svg>">
   <meta name="theme-color" content="#d97706">
-  
+
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
-  <link rel="stylesheet" href="styles.css?v=10.0">
+  <link rel="stylesheet" href="styles.css?v=11.0">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    /* Dodatkowe style dla funkcji v11.0 (spójne z istniejącym styles.css) */
+    .season-strip {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin: 10px 12px 6px 12px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #78350f;
+    }
+    .season-strip .strip-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .hive-card.hive-alert {
+      border: 2.5px solid #dc2626 !important;
+      box-shadow: 0 4px 12px rgba(220, 38, 38, 0.18);
+    }
+    .hive-alert-banner {
+      background: #dc2626;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 0.8rem;
+      padding: 5px 10px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .hive-sugar-badge {
+      display: inline-block;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #f59e0b;
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .queen-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed #e5e7eb;
+    }
+    .opalitek-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      display: inline-block;
+      border: 1.5px solid #374151;
+      flex-shrink: 0;
+    }
+    .queen-select-mini {
+      padding: 3px 6px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      background: #fff;
+    }
+    .queen-date-mini {
+      padding: 2px 6px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      background: #fff;
+      max-width: 125px;
+    }
+    .voice-input-wrap {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .voice-input-wrap textarea {
+      flex: 1;
+    }
+    .btn-mic {
+      background: #f59e0b;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 72px;
+      transition: background 0.2s;
+    }
+    .btn-mic.recording {
+      background: #dc2626 !important;
+      animation: micPulse 1.1s infinite;
+    }
+    @keyframes micPulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.65; }
+      100% { opacity: 1; }
+    }
+    .brood-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brood-toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 2px solid #d97706;
+      background: #fffbeb;
+      color: #92400e;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+    }
+    .brood-toggle-label.active {
+      background: #d97706;
+      color: #ffffff;
+    }
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .dash-tile {
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+      border: 1px solid #e5e7eb;
+    }
+    .dash-tile-sugar { background: #ffedd5; border-color: #fdba74; color: #9a3412; }
+    .dash-tile-honey { background: #fef9c3; border-color: #fde047; color: #854d0e; }
+    .dash-tile-alert { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+    .dash-tile .dash-val { font-size: 1.35rem; font-weight: 900; margin: 4px 0; }
+    .dash-tile .dash-sub { font-size: 0.78rem; opacity: 0.9; }
+    .sugar-chart-box {
+      margin-top: 12px;
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .sugar-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+      font-size: 0.8rem;
+    }
+    .sugar-bar-label {
+      width: 44px;
+      font-weight: 700;
+      color: #374151;
+      flex-shrink: 0;
+    }
+    .sugar-bar-track {
+      flex: 1;
+      height: 14px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .sugar-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #f59e0b, #d97706);
+      border-radius: 999px;
+      min-width: 2px;
+    }
+    .sugar-bar-val {
+      width: 48px;
+      text-align: right;
+      font-weight: 700;
+      color: #78350f;
+      flex-shrink: 0;
+    }
+    .pozytek-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    .pozytek-chip {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #f59e0b;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pozytek-chip:hover {
+      background: #f59e0b;
+      color: #ffffff;
+    }
+  </style>
 </head>
 <body>
 
@@ -22,7 +238,7 @@
     <div class="logo-area">
       <span class="bee-icon">🐝</span>
       <div>
-        <h1>PASIEKA <span style="font-size:0.75rem; background:#059669; color:#fff; padding:2px 8px; border-radius:6px; vertical-align:middle;">v10.0</span></h1>
+        <h1>PASIEKA <span style="font-size:0.75rem; background:#059669; color:#fff; padding:2px 8px; border-radius:6px; vertical-align:middle;">v11.0</span></h1>
         <p class="subtitle">Ewidencja 18 uli • 3 Pasieki</p>
       </div>
     </div>
@@ -32,6 +248,7 @@
     </div>
   </header>
 
+  <!-- 5 ZAKŁADEK GŁÓWNYCH (MIODOBRANIE W ZAKŁADCE ARKUSZ, BEZ POGODY) -->
   <nav class="tab-nav">
     <button class="tab-btn active" data-tab="tab-dom">🏡 DOM (1-6)</button>
     <button class="tab-btn" data-tab="tab-zbior">🌾 ZBIÓR (7-12)</button>
@@ -40,21 +257,28 @@
     <button class="tab-btn" data-tab="tab-sheet">📊 Arkusz / Ustawienia</button>
   </nav>
 
+  <!-- PASEK PODSUMOWANIA SEZONU -->
+  <div id="season-summary-strip" class="season-strip">
+    <span class="strip-item">🍚 Cukier: <b id="strip-sugar">0 kg</b></span>
+    <span class="strip-item">🍯 Miód: <b id="strip-honey">0 kg</b></span>
+    <span class="strip-item">⚠️ Alerty: <b id="strip-alerts">0</b></span>
+  </div>
+
   <section id="tab-dom" class="tab-content active">
     <div class="section-title title-dom"><h2>🏡 Pasieka DOM</h2><span class="badge-count group-dom">Ule 1 – 6</span></div>
     <div id="hives-grid-dom" class="hives-grid hives-grid-dom"></div>
   </section>
-  
+
   <section id="tab-zbior" class="tab-content">
     <div class="section-title title-zbior"><h2>🌾 Pasieka ZBIÓR</h2><span class="badge-count group-zbior">Ule 7 – 12</span></div>
     <div id="hives-grid-zbior" class="hives-grid hives-grid-zbior"></div>
   </section>
-  
+
   <section id="tab-las" class="tab-content">
     <div class="section-title title-las"><h2>🌲 Pasieka LAS</h2><span class="badge-count group-las">Ule 13 – 18</span></div>
     <div id="hives-grid-las" class="hives-grid hives-grid-las"></div>
   </section>
-  
+
   <!-- ZAKŁADKA ZADANIA -->
   <section id="tab-todo" class="tab-content">
     <div class="card form-card" style="margin-bottom: 16px; border: 2px solid #059669;">
@@ -119,7 +343,10 @@
 
         <div class="form-group margin-top-md">
           <label for="input-todo-text">Treść zadania lub notatki:</label>
-          <textarea id="input-todo-text" class="input-control" rows="2" placeholder="np. Kupić 50 kg cukru, przygotować ramki, sprawdzić matkę..." required></textarea>
+          <div class="voice-input-wrap">
+            <textarea id="input-todo-text" class="input-control" rows="2" placeholder="np. Kupić 50 kg cukru, przygotować ramki, sprawdzić matkę..." required></textarea>
+            <button type="button" class="btn-mic" onclick="startVoiceDictation('input-todo-text', this)" title="Podyktuj głosowo">🎤<span>Dyktuj</span></button>
+          </div>
         </div>
 
         <div class="form-group margin-top-md">
@@ -151,7 +378,6 @@
       </button>
     </div>
 
-    <!-- JEDNA WSPÓLNA LISTA ZADANIA -->
     <div class="card" style="border: 2px solid #059669;">
       <div class="card-header" style="background: #d1fae5; color: #065f46;">
         <h2>📋 ZADANIA – Notatki Niezależne i Plany z Przeglądów</h2>
@@ -205,10 +431,16 @@
           </div>
         </div>
 
+        <!-- RAMKI CZERWIU Z OPCJĄ NIE WIEM -->
         <div class="form-row margin-top-md flex-row align-center">
           <div class="form-group flex-1">
             <label class="group-label">Ramki Czerwiu:</label>
-            <input type="number" id="ramki-czerwiu" value="4" min="0" max="30" class="input-control text-center">
+            <div class="brood-row">
+              <input type="number" id="ramki-czerwiu" value="4" min="0" max="30" class="input-control text-center" style="max-width:110px;">
+              <label id="brood-unknown-label" class="brood-toggle-label">
+                <input type="checkbox" id="ramki-czerwiu-unknown" onchange="toggleBroodUnknown()"> 🤷 NIE WIEM
+              </label>
+            </div>
           </div>
         </div>
 
@@ -233,12 +465,18 @@
 
         <div class="form-group margin-top-md">
           <label for="input-dzialania">Wykonane Działania:</label>
-          <textarea id="input-dzialania" class="input-control" rows="2" placeholder="np. Dodano węzę"></textarea>
+          <div class="voice-input-wrap">
+            <textarea id="input-dzialania" class="input-control" rows="2" placeholder="np. Dodano węzę"></textarea>
+            <button type="button" class="btn-mic" onclick="startVoiceDictation('input-dzialania', this)" title="Podyktuj głosowo">🎤<span>Dyktuj</span></button>
+          </div>
         </div>
 
         <div class="form-group margin-top-md">
           <label for="input-przyszle-dzialania">Przyszłe Działania / Plan (Trafia do ZADANIA):</label>
-          <textarea id="input-przyszle-dzialania" class="input-control" rows="2" placeholder="np. Podać syrop za 3 dni"></textarea>
+          <div class="voice-input-wrap">
+            <textarea id="input-przyszle-dzialania" class="input-control" rows="2" placeholder="np. Podać syrop za 3 dni"></textarea>
+            <button type="button" class="btn-mic" onclick="startVoiceDictation('input-przyszle-dzialania', this)" title="Podyktuj głosowo">🎤<span>Dyktuj</span></button>
+          </div>
         </div>
 
         <div class="form-actions margin-top-lg">
@@ -248,7 +486,7 @@
         </div>
       </form>
     </div>
-    
+
     <div class="card margin-top-md">
       <div class="card-header" style="background: #f3f4f6;"><h3>📋 Historia przeglądów tego ula</h3></div>
       <div id="local-inspection-history" style="padding: 8px;"></div>
@@ -360,7 +598,7 @@
           <label for="input-izo-ramka">Po której ramce:</label>
           <input type="number" id="input-izo-ramka" class="input-control" min="1" max="25" value="1" required>
         </div>
-        
+
         <div class="form-group margin-top-md">
           <label for="input-izo-kiedy-leczyc" class="group-label" style="color:#dc2626; font-weight:bold;">Kiedy leczyć (+24 dni):</label>
           <input type="date" id="input-izo-kiedy-leczyc" class="input-control" readonly style="background-color:#fee2e2; color:#dc2626; font-weight:bold; border: 2px solid #ef4444; max-width: 220px;">
@@ -378,35 +616,150 @@
     </div>
   </section>
 
-  <!-- ZAKŁADKA ARKUSZ / USTAWIENIA SYNCHRONIZACJI -->
+  <!-- ZAKŁADKA ARKUSZ / STATYSTYKI / MIODOBRANIE / USTAWIENIA -->
   <section id="tab-sheet" class="tab-content">
     <div class="card sheet-card">
       <div class="sheet-toolbar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-        <div><h2>Arkusz Kalkulacyjny i Synchronizacja (v10.0)</h2></div>
+        <div>
+          <h2>Arkusz, Statystyki i Miodobranie (v11.0)</h2>
+          <small style="color:#059669; font-weight:bold;">🟢 Synchronizacja automatyczna aktywna</small>
+        </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button id="btn-sync-now" class="btn-primary" style="padding:10px 20px;">🔄 Synchronizuj Teraz</button>
-          <button type="button" onclick="forceHardResetCache()" class="btn-small" style="background:#dc2626; color:white; border:none; padding:10px 14px; font-weight:bold;">⚠️ Reset Pamięci Cache (Napraw)</button>
+          <button type="button" onclick="forceHardResetCache()" class="btn-small" style="background:#dc2626; color:white; border:none; padding:10px 14px; font-weight:bold;">⚠️ Reset Pamięci Cache</button>
         </div>
       </div>
 
+      <!-- DASHBOARD: PODSUMOWANIE SEZONU -->
+      <div class="card margin-top-md" style="border: 2px solid #f59e0b; padding: 14px;">
+        <h3 style="margin:0 0 8px 0; color:#92400e;">📊 Podsumowanie Sezonu (Dashboard)</h3>
+        <div class="dashboard-grid">
+          <div class="dash-tile dash-tile-sugar">
+            <div>🍚 Podany Cukier</div>
+            <div class="dash-val" id="dash-total-sugar">0 kg</div>
+            <div class="dash-sub" id="dash-avg-sugar">Średnio: 0 kg/ul</div>
+          </div>
+          <div class="dash-tile dash-tile-honey">
+            <div>🍯 Zebrany Miód</div>
+            <div class="dash-val" id="dash-total-honey">0 kg</div>
+            <div class="dash-sub" id="dash-total-frames">0 ramek</div>
+          </div>
+          <div class="dash-tile dash-tile-alert">
+            <div>⚠️ Aktywne Alerty</div>
+            <div class="dash-val" id="dash-total-alerts">0 uli</div>
+            <div class="dash-sub" id="dash-alert-details">Wszystko w porządku</div>
+          </div>
+        </div>
+
+        <div class="sugar-chart-box">
+          <div style="font-weight:700; font-size:0.88rem; color:#78350f; margin-bottom:8px;">🍚 Suma podanego cukru na ul (kg):</div>
+          <div id="dash-sugar-chart"></div>
+        </div>
+      </div>
+
+      <!-- MODUŁ MIODOBRANIA (WEWNĄTRZ ZAKŁADKI ARKUSZ) -->
+      <div class="card form-card margin-top-md" style="border: 2px solid #d97706;">
+        <div class="card-header" style="background: #d97706; color: #ffffff; display:flex; justify-content:space-between; align-items:center;">
+          <h2 id="harvest-form-title" style="margin:0; font-size:1.1rem;">🍯 Miodobranie – Dodaj Zbiór</h2>
+          <button type="button" id="btn-cancel-harvest-edit" class="btn-small hidden" onclick="resetHarvestForm()" style="background:#ffffff; color:#92400e; font-weight:bold;">✖ Anuluj edycję</button>
+        </div>
+
+        <form id="harvest-form" style="padding-top:10px;">
+          <div class="form-row flex-row align-center" style="display:flex; gap:12px; flex-wrap:wrap;">
+            <div class="form-group flex-1" style="min-width:200px;">
+              <label for="select-harvest-hive">Ul / Pasieka:</label>
+              <select id="select-harvest-hive" class="input-control select-lg" required>
+                <option value="CAŁA PASIEKA">🐝 Cała Pasieka (1-18)</option>
+                <option value="PASIEKA DOM">🏡 Pasieka DOM (1-6)</option>
+                <option value="PASIEKA ZBIÓR">🌾 Pasieka ZBIÓR (7-12)</option>
+                <option value="PASIEKA LAS">🌲 Pasieka LAS (13-18)</option>
+                <option value="1">Ul 1 (DOM)</option>
+                <option value="2">Ul 2 (DOM)</option>
+                <option value="3">Ul 3 (DOM)</option>
+                <option value="4">Ul 4 (DOM)</option>
+                <option value="5">Ul 5 (DOM)</option>
+                <option value="6">Ul 6 (DOM)</option>
+                <option value="7">Ul 7 (ZBIÓR)</option>
+                <option value="8">Ul 8 (ZBIÓR)</option>
+                <option value="9">Ul 9 (ZBIÓR)</option>
+                <option value="10">Ul 10 (ZBIÓR)</option>
+                <option value="11">Ul 11 (ZBIÓR)</option>
+                <option value="12">Ul 12 (ZBIÓR)</option>
+                <option value="13">Ul 13 (LAS)</option>
+                <option value="14">Ul 14 (LAS)</option>
+                <option value="15">Ul 15 (LAS)</option>
+                <option value="16">Ul 16 (LAS)</option>
+                <option value="17">Ul 17 (LAS)</option>
+                <option value="18">Ul 18 (LAS)</option>
+              </select>
+            </div>
+            <div class="form-group date-compact-group" style="min-width:200px;">
+              <label for="input-harvest-date">Data zbioru:</label>
+              <input type="datetime-local" id="input-harvest-date" class="input-control compact-date-input" required>
+            </div>
+          </div>
+
+          <div class="form-group margin-top-md">
+            <label for="input-harvest-pozytek">Rodzaj pożytku:</label>
+            <input type="text" id="input-harvest-pozytek" class="input-control" placeholder="np. Lipowy, Rzepakowy, Wielokwiat" required>
+            <div class="pozytek-chips">
+              <button type="button" class="pozytek-chip" onclick="setPozytek('Rzepakowy')">Rzepak</button>
+              <button type="button" class="pozytek-chip" onclick="setPozytek('Akacjowy')">Akacja</button>
+              <button type="button" class="pozytek-chip" onclick="setPozytek('Lipowy')">Lipa</button>
+              <button type="button" class="pozytek-chip" onclick="setPozytek('Wielokwiatowy')">Wielokwiat</button>
+              <button type="button" class="pozytek-chip" onclick="setPozytek('Gryczany')">Gryka</button>
+              <button type="button" class="pozytek-chip" onclick="setPozytek('Spadziowy')">Spadź</button>
+            </div>
+          </div>
+
+          <div class="form-row flex-row align-center margin-top-md" style="display:flex; gap:12px; flex-wrap:wrap;">
+            <div class="form-group flex-1" style="min-width:140px;">
+              <label for="input-harvest-ramki">Liczba ramek:</label>
+              <input type="number" id="input-harvest-ramki" class="input-control text-center" min="0" value="10">
+            </div>
+            <div class="form-group flex-1" style="min-width:140px;">
+              <label for="input-harvest-kg">Ilość miodu (kg):</label>
+              <input type="number" id="input-harvest-kg" class="input-control text-center" step="0.5" min="0" value="15.0" required>
+            </div>
+          </div>
+
+          <div class="form-group margin-top-md">
+            <label for="input-harvest-notes">Uwagi:</label>
+            <div class="voice-input-wrap">
+              <textarea id="input-harvest-notes" class="input-control" rows="2" placeholder="np. Wilgotność 17%, bardzo jasny miód..."></textarea>
+              <button type="button" class="btn-mic" onclick="startVoiceDictation('input-harvest-notes', this)" title="Podyktuj głosowo">🎤<span>Dyktuj</span></button>
+            </div>
+          </div>
+
+          <div class="form-actions margin-top-md">
+            <button type="submit" id="btn-submit-harvest" class="btn-primary" style="background:#d97706; border-color:#b45309; font-size:1.05rem; width:100%; padding:12px;">
+              💾 ZAPISZ ZBIÓR MIODU
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- SKOK DO TABEL -->
       <div class="settings-section margin-top-md">
         <h3 style="color: #4b5563; margin-bottom: 10px;">Skok do wybranej Historii 🗂️</h3>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button type="button" onclick="goToHistory('inspections')" class="btn-small" style="flex:1; padding:12px; font-size:1rem; font-weight:bold; background:#e5e7eb; color:#374151;">📋 Przeglądy</button>
-          <button type="button" onclick="goToHistory('feedings')" class="btn-small" style="flex:1; padding:12px; font-size:1rem; font-weight:bold; background:#fde68a; color:#92400e;">🍯 Karmienie</button>
-          <button type="button" onclick="goToHistory('treatments')" class="btn-small" style="flex:1; padding:12px; font-size:1rem; font-weight:bold; background:#fca5a5; color:#991b1b;">💉 Leczenie</button>
-          <button type="button" onclick="goToHistory('izos')" class="btn-small" style="flex:1; padding:12px; font-size:1rem; font-weight:bold; background:#c7d2fe; color:#3730a3;">🗃️ IZO</button>
+          <button type="button" onclick="goToHistory('inspections')" class="btn-small" style="flex:1; padding:12px; font-size:0.95rem; font-weight:bold; background:#e5e7eb; color:#374151;">📋 Przeglądy</button>
+          <button type="button" onclick="goToHistory('feedings')" class="btn-small" style="flex:1; padding:12px; font-size:0.95rem; font-weight:bold; background:#fde68a; color:#92400e;">🍚 Karmienie</button>
+          <button type="button" onclick="goToHistory('harvests')" class="btn-small" style="flex:1; padding:12px; font-size:0.95rem; font-weight:bold; background:#fcd34d; color:#78350f;">🍯 Miodobranie</button>
+          <button type="button" onclick="goToHistory('treatments')" class="btn-small" style="flex:1; padding:12px; font-size:0.95rem; font-weight:bold; background:#fca5a5; color:#991b1b;">💉 Leczenie</button>
+          <button type="button" onclick="goToHistory('izos')" class="btn-small" style="flex:1; padding:12px; font-size:0.95rem; font-weight:bold; background:#c7d2fe; color:#3730a3;">🗃️ IZO</button>
         </div>
       </div>
 
-      <details class="webhook-details margin-top-md" open>
+      <!-- USTAWIENIA WEBHOOKA (BEZ HASŁA/TOKENA - SYNCHRONIZACJA AUTOMATYCZNA) -->
+      <details class="webhook-details margin-top-md">
         <summary class="webhook-summary">⚙️ Ustawienia Połączenia Google Sheets (Webhook URL)</summary>
         <div class="webhook-content">
           <div style="display:flex; gap:8px; margin-top:8px;">
             <input type="text" id="input-webhook-url" class="input-control" placeholder="Wklej link z Google Apps Script (https://script.google.com/.../exec)">
             <button type="button" id="btn-save-webhook" class="btn-small" style="background:#d97706; color:white; border:none; padding:8px 16px; font-weight:bold;">Zapisz</button>
           </div>
-          <small style="color:#78350f; margin-top:4px; display:block;">Adres wdrożonego skryptu Webhook z Google Sheets.</small>
+          <small style="color:#78350f; margin-top:4px; display:block;">Adres wdrożonego skryptu Webhook z Google Sheets (synchronizacja odbywa się automatycznie).</small>
         </div>
       </details>
 
@@ -421,11 +774,21 @@
       </div>
 
       <div id="wrapper-feedings-table" class="table-wrapper margin-top-md">
-        <h3 class="table-section-title">🍯 Karmienie Uli</h3>
+        <h3 class="table-section-title">🍚 Karmienie Uli</h3>
         <div class="table-scroll-container">
           <table class="data-table">
             <thead id="head-feedings"></thead>
             <tbody id="feedings-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="wrapper-harvests-table" class="table-wrapper margin-top-md">
+        <h3 class="table-section-title">🍯 Miodobranie – Zbiory Miodu</h3>
+        <div class="table-scroll-container">
+          <table class="data-table">
+            <thead id="head-harvests"></thead>
+            <tbody id="harvests-tbody"></tbody>
           </table>
         </div>
       </div>
@@ -452,10 +815,10 @@
     </div>
   </section>
 
-  <!-- AUTOMATYCZNE CZYSZCZENIE STAREGO SERVICE WORKERA DO WERSJI v10.0 -->
+  <!-- AUTOMATYCZNE CZYSZCZENIE STAREGO SERVICE WORKERA DO WERSJI v11.0 -->
   <script>
-    (async function enforceV10() {
-      const VER = 'v10.0';
+    (async function enforceV11() {
+      const VER = 'v11.0';
       try {
         if (localStorage.getItem('pasieka_sw_version') !== VER) {
           if ('serviceWorker' in navigator) {
@@ -469,13 +832,13 @@
           localStorage.setItem('pasieka_sw_version', VER);
         }
         if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.register('./sw.js?v=10.0');
+          navigator.serviceWorker.register('./sw.js?v=11.0');
         }
       } catch (err) {
         console.warn('SW init info:', err);
       }
     })();
   </script>
-  <script src="app.js?v=10.0"></script>
+  <script src="app.js?v=11.0"></script>
 </body>
 </html>

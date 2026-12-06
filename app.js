@@ -1,16 +1,19 @@
-// PASIEKA v10.0 - WERSJA OSTATECZNA (BEZ INDEXEDDB, ZAKŁADKA ZADANIA, PEŁNA SYNCHRONIZACJA)
+// PASIEKA v11.0 - ALERTY, DASHBOARD, MIODOBRANIE W ARKUSZU, OPALITKI MATEK, DYKTOWANIE GŁOSOWE, CZERW NIE WIEM
 
 const DEFAULT_WEBHOOK = 'https://script.google.com/macros/s/AKfycbzPnyxsCd1qtle4cQWaH7b4xVmm7fTic2Cd0A2N4hdMQxlKKDbICO51-rblndVwrFEvGQ/exec';
 
 let lastActiveHiveTab = 'tab-dom';
 let currentTodoFilter = 'ALL'; // 'ALL' | 'PENDING' | 'DONE'
 let pendingSyncRetry = false;
+let activeRecognition = null;
+let activeMicBtn = null;
 
 let state = {
   inspections: [],
   feedings: [],
   treatments: [],
   izos: [],
+  harvests: [],
   syncPendingCount: 0,
   isSyncing: false
 };
@@ -19,10 +22,20 @@ let sortConfig = {
   inspections: { key: 'timestamp', dir: 'desc' },
   feedings: { key: 'timestamp', dir: 'desc' },
   treatments: { key: 'timestamp', dir: 'desc' },
-  izos: { key: 'timestamp', dir: 'desc' }
+  izos: { key: 'timestamp', dir: 'desc' },
+  harvests: { key: 'timestamp', dir: 'desc' }
 };
 
-const TYPES = ['inspection', 'feeding', 'treatment', 'izo'];
+const TYPES = ['inspection', 'feeding', 'treatment', 'izo', 'harvest'];
+
+const OPALITEK_COLORS = {
+  '': { label: 'Brak koloru', hex: 'transparent', border: '#9ca3af' },
+  'bialy': { label: '⚪ Biały (1/6)', hex: '#ffffff', border: '#374151' },
+  'zolty': { label: '🟡 Żółty (2/7)', hex: '#facc15', border: '#854d0e' },
+  'czerwony': { label: '🔴 Czerwony (3/8)', hex: '#ef4444', border: '#991b1b' },
+  'zielony': { label: '🟢 Zielony (4/9)', hex: '#22c55e', border: '#166534' },
+  'niebieski': { label: '🔵 Niebieski (5/0)', hex: '#3b82f6', border: '#1e40af' }
+};
 
 function getWebhookUrl() {
   try {
@@ -56,7 +69,104 @@ async function forceHardResetCache() {
   }
 }
 
+// ==========================================
+// DYKTOWANIE GŁOSOWE (SpeechRecognition API)
+// ==========================================
+function startVoiceDictation(targetId, btnEl) {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    showToast("Twoja przeglądarka nie obsługuje dyktowania głosowego (użyj Chrome/Brave/Safari).", "warning");
+    return;
+  }
+
+  // Jeśli już nagrywa - zatrzymaj
+  if (activeRecognition) {
+    try { activeRecognition.stop(); } catch (e) {}
+    if (activeMicBtn === btnEl) {
+      resetMicButton();
+      return;
+    }
+    resetMicButton();
+  }
+
+  const inputEl = document.getElementById(targetId);
+  if (!inputEl) return;
+
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'pl-PL';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+
+  activeRecognition = recognition;
+  activeMicBtn = btnEl;
+
+  if (btnEl) {
+    btnEl.classList.add('recording');
+    btnEl.innerHTML = '🔴<span>Mów...</span>';
+  }
+
+  recognition.onresult = (event) => {
+    const transcript = event.results[0][0].transcript.trim();
+    if (transcript) {
+      const current = inputEl.value.trim();
+      inputEl.value = current ? `${current} ${transcript}` : transcript;
+      showToast("Dodano notatkę głosową 🎤", "success");
+    }
+  };
+
+  recognition.onerror = (event) => {
+    if (event.error === 'not-allowed') {
+      showToast("Brak zgody na mikrofon! Włącz dostęp w przeglądarce.", "error");
+    } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+      showToast("Błąd mikrofonu: " + event.error, "warning");
+    }
+    resetMicButton();
+  };
+
+  recognition.onend = () => {
+    resetMicButton();
+  };
+
+  try {
+    recognition.start();
+  } catch (err) {
+    resetMicButton();
+  }
+}
+
+function resetMicButton() {
+  if (activeMicBtn) {
+    activeMicBtn.classList.remove('recording');
+    activeMicBtn.innerHTML = '🎤<span>Dyktuj</span>';
+  }
+  activeRecognition = null;
+  activeMicBtn = null;
+}
+
+// ==========================================
+// RAMKI CZERWIU - OPCJA NIE WIEM
+// ==========================================
+function toggleBroodUnknown() {
+  const cb = document.getElementById('ramki-czerwiu-unknown');
+  const numInput = document.getElementById('ramki-czerwiu');
+  const lbl = document.getElementById('brood-unknown-label');
+  if (!cb || !numInput) return;
+
+  if (cb.checked) {
+    numInput.disabled = true;
+    numInput.style.opacity = '0.45';
+    if (lbl) lbl.classList.add('active');
+  } else {
+    numInput.disabled = false;
+    numInput.style.opacity = '1';
+    if (!numInput.value) numInput.value = '4';
+    if (lbl) lbl.classList.remove('active');
+  }
+}
+
+// ==========================================
 // ROZPOZNAWANIE REKORDÓW SPECJALNYCH
+// ==========================================
 function isStandaloneNote(rec) {
   if (!rec) return false;
   return String(rec.rodzina) === 'NOTATKA_ZROBIC' || String(rec.id).startsWith('todo_');
@@ -83,6 +193,13 @@ function getTodoTargetLabel(rec) {
   if (scope === 'PASIEKA LAS' || String(rec.hiveNum) === '93') return '🌲 Pasieka LAS (13-18)';
   if (scope.startsWith('UL ')) return `🏠 ${scope}`;
   return `🏠 Ul ${rec.hiveNum}`;
+}
+
+function formatHarvestScope(val) {
+  const s = String(val || '').trim();
+  if (!s) return '🐝 Cała Pasieka';
+  if (/^\d+$/.test(s)) return `Ul ${s}`;
+  return s;
 }
 
 function cleanTodoText(str) {
@@ -143,10 +260,36 @@ function formatForDateInput(val) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function parsePLDateToObj(val) {
+  if (!val) return null;
+  const iso = formatForDateInput(val);
+  if (!iso) return null;
+  const parts = iso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return null;
+  return new Date(parts[0], parts[1] - 1, parts[2]);
+}
+
 function normalizeRecord(type, row) {
   if (!row || typeof row !== 'object') return null;
   let id = row.id ? String(row.id).trim() : '';
   if (!id) return null;
+
+  // Dla miodobrania hiveNum może być tekstem (np. "CAŁA PASIEKA", "PASIEKA DOM" lub numerem "1")
+  if (type === 'harvest') {
+    let d = new Date(row.timestamp);
+    let finalTimestamp = (!isNaN(d.getTime())) ? d.toISOString() : new Date().toISOString();
+    return {
+      id: id,
+      hiveNum: String(row.hiveNum || 'CAŁA PASIEKA').trim(),
+      timestamp: finalTimestamp,
+      pozytek: String(row.pozytek || ''),
+      ramki: String(row.ramki !== undefined && row.ramki !== '' ? row.ramki : '0'),
+      kgMiodu: String(row.kgMiodu !== undefined && row.kgMiodu !== '' ? row.kgMiodu : '0'),
+      uwagi: String(row.uwagi || ''),
+      updatedAt: row.updatedAt ? String(row.updatedAt) : Date.now().toString(),
+      syncStatus: 'synced'
+    };
+  }
 
   let rawHive = row.hiveNum;
   let rawTime = row.timestamp;
@@ -212,7 +355,7 @@ function normalizeRecord(type, row) {
 }
 
 // ==========================================
-// SYNCHRONICZNA PAMIĘĆ LOCALSTORAGE (BEZ INDEXEDDB)
+// SYNCHRONICZNA PAMIĘĆ LOCALSTORAGE
 // ==========================================
 function getLocalRecords(type) {
   const storeName = type + 's';
@@ -235,7 +378,6 @@ function saveLocalRecordsAll(type, items) {
 }
 
 function saveLocalRecord(type, record) {
-  const storeName = type + 's';
   const items = getLocalRecords(type);
   const idx = items.findIndex(i => i.id === record.id);
   if (idx >= 0) items[idx] = record;
@@ -248,7 +390,6 @@ function deleteLocalRecordPermanent(type, id) {
   saveLocalRecordsAll(type, items);
 }
 
-// Bezpieczne scalanie rekordów z chmury (ochrona przed pustymi polami zadań)
 function mergeInspectionSafely(localItem, remoteItem) {
   const merged = { ...remoteItem, syncStatus: 'synced' };
   if (localItem && cleanTodoText(localItem.przyszleDzialania) && !cleanTodoText(remoteItem.przyszleDzialania)) {
@@ -265,6 +406,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initHives();
   initForms();
   initTodoForm();
+  initHarvestForm();
   initNetworkListeners();
 
   const syncBtn = document.getElementById('btn-sync-now');
@@ -302,7 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadStateFromLocal();
   syncData(false);
-  console.log("PASIEKA v10.0 załadowana poprawnie!");
+  console.log("PASIEKA v11.0 załadowana poprawnie!");
 });
 
 function loadStateFromLocal() {
@@ -313,6 +455,7 @@ function loadStateFromLocal() {
   renderGlobalTables();
   renderTodos();
   updateHiveCards();
+  renderDashboardAndSummary();
   updateSyncUI();
 }
 
@@ -361,7 +504,7 @@ function updateSyncUI() {
 }
 
 // ==========================================
-// SYNCHRONIZACJA Z GOOGLE SHEETS (BEZPIECZNA)
+// SYNCHRONIZACJA AUTOMATYCZNA Z GOOGLE SHEETS
 // ==========================================
 async function syncData(userTriggered = false) {
   if (state.isSyncing) {
@@ -384,7 +527,6 @@ async function syncData(userTriggered = false) {
   updateSyncUI();
 
   try {
-    // 1. Zbierz lokalne zmiany do wysłania
     const changesToUpload = [];
     TYPES.forEach(t => {
       const pluralType = t + 's';
@@ -400,7 +542,6 @@ async function syncData(userTriggered = false) {
       });
     });
 
-    // 2. Wyślij zmiany (batch_upsert)
     if (changesToUpload.length > 0) {
       const batchResp = await fetch(webhookUrl, {
         method: 'POST',
@@ -423,7 +564,6 @@ async function syncData(userTriggered = false) {
       }
     }
 
-    // 3. Pobierz aktualny stan z Arkusza Google
     const sep = webhookUrl.includes('?') ? '&' : '?';
     const response = await fetch(`${webhookUrl}${sep}_t=${Date.now()}`, { cache: 'no-store' });
     const res = await response.json();
@@ -455,7 +595,6 @@ async function syncData(userTriggered = false) {
           }
         });
 
-        // Usuwaj lokalnie TYLKO rekordy, które były już zsynchronizowane i zostały usunięte na innym urządzeniu
         localList.forEach(localItem => {
           if (localItem.syncStatus === 'synced' && !remoteIds.has(localItem.id)) {
             deleteLocalRecordPermanent(t, localItem.id);
@@ -478,6 +617,230 @@ async function syncData(userTriggered = false) {
       setTimeout(() => syncData(false), 300);
     }
   }
+}
+
+// ==========================================
+// ALERTY ULA I PODSUMOWANIA SEZONU (DASHBOARD)
+// ==========================================
+function getHiveSugarTotal(hiveNum) {
+  return (state.feedings || [])
+    .filter(f => f.syncStatus !== 'pending_delete' && String(f.hiveNum) === String(hiveNum))
+    .reduce((sum, f) => sum + (parseFloat(String(f.kgCukru || '0').replace(',', '.')) || 0), 0);
+}
+
+function getHiveAlerts(hiveNum) {
+  const alerts = [];
+
+  // 1. Sprawdź ostatni przegląd (Matka: NIE, Pokarm: BRAK)
+  const hiveInsp = (state.inspections || [])
+    .filter(r => String(r.hiveNum) === String(hiveNum) && r.syncStatus !== 'pending_delete' && !isSystemInspectionRecord(r))
+    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+  if (hiveInsp.length > 0) {
+    const last = hiveInsp[0];
+    if (String(last.matka).toUpperCase() === 'NIE') alerts.push('BRAK MATKI');
+    if (String(last.pokarm).toUpperCase() === 'BRAK') alerts.push('BRAK POKARMU');
+  }
+
+  // 2. Sprawdź termin leczenia po IZO (<= 3 dni do terminu lub do 7 dni po terminie, jeśli jeszcze nie leczono po IZO)
+  const hiveIzos = (state.izos || [])
+    .filter(r => String(r.hiveNum) === String(hiveNum) && r.syncStatus !== 'pending_delete' && r.kiedyLeczyc)
+    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+  if (hiveIzos.length > 0) {
+    const latestIzo = hiveIzos[0];
+    if (String(latestIzo.izoType) !== 'IZO-koniec') {
+      const targetDate = parsePLDateToObj(latestIzo.kiedyLeczyc);
+      if (targetDate) {
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const diffDays = Math.round((targetDate - today) / (1000 * 60 * 60 * 24));
+
+        // Sprawdź czy było już leczenie po dacie założenia IZO
+        const izoStartTime = new Date(latestIzo.timestamp).getTime();
+        const treatedAfterIzo = (state.treatments || []).some(t =>
+          t.syncStatus !== 'pending_delete' &&
+          String(t.hiveNum) === String(hiveNum) &&
+          new Date(t.timestamp).getTime() >= izoStartTime
+        );
+
+        if (!treatedAfterIzo && diffDays <= 3 && diffDays >= -7) {
+          if (diffDays > 0) alerts.push(`IZO za ${diffDays} dni!`);
+          else if (diffDays === 0) alerts.push('IZO: LECZYĆ DZIŚ!');
+          else alerts.push(`IZO: ${Math.abs(diffDays)} dni po terminie!`);
+        }
+      }
+    }
+  }
+
+  return alerts;
+}
+
+function renderDashboardAndSummary() {
+  // Suma cukru
+  let totalSugar = 0;
+  const sugarPerHive = [];
+  for (let i = 1; i <= 18; i++) {
+    const s = getHiveSugarTotal(i);
+    totalSugar += s;
+    sugarPerHive.push({ hive: i, kg: s });
+  }
+  const avgSugar = totalSugar / 18;
+
+  // Suma miodu
+  const activeHarvests = (state.harvests || []).filter(h => h.syncStatus !== 'pending_delete');
+  const totalHoney = activeHarvests.reduce((sum, h) => sum + (parseFloat(String(h.kgMiodu || '0').replace(',', '.')) || 0), 0);
+  const totalFrames = activeHarvests.reduce((sum, h) => sum + (parseInt(h.ramki || '0', 10) || 0), 0);
+
+  // Alerty
+  let alertHives = [];
+  for (let i = 1; i <= 18; i++) {
+    const a = getHiveAlerts(i);
+    if (a.length > 0) alertHives.push(`Ul ${i}`);
+  }
+
+  // Górny pasek podsumowania
+  const stripSugar = document.getElementById('strip-sugar');
+  const stripHoney = document.getElementById('strip-honey');
+  const stripAlerts = document.getElementById('strip-alerts');
+  if (stripSugar) stripSugar.innerText = `${totalSugar.toFixed(1)} kg`;
+  if (stripHoney) stripHoney.innerText = `${totalHoney.toFixed(1)} kg`;
+  if (stripAlerts) {
+    stripAlerts.innerText = alertHives.length;
+    stripAlerts.style.color = alertHives.length > 0 ? '#dc2626' : '#059669';
+  }
+
+  // Kafelki Dashboard w zakładce Arkusz
+  const dashSugar = document.getElementById('dash-total-sugar');
+  const dashAvg = document.getElementById('dash-avg-sugar');
+  const dashHoney = document.getElementById('dash-total-honey');
+  const dashFrames = document.getElementById('dash-total-frames');
+  const dashAlerts = document.getElementById('dash-total-alerts');
+  const dashAlertDetails = document.getElementById('dash-alert-details');
+
+  if (dashSugar) dashSugar.innerText = `${totalSugar.toFixed(1)} kg`;
+  if (dashAvg) dashAvg.innerText = `Średnio: ${avgSugar.toFixed(1)} kg/ul`;
+  if (dashHoney) dashHoney.innerText = `${totalHoney.toFixed(1)} kg`;
+  if (dashFrames) dashFrames.innerText = `${totalFrames} ramek (${activeHarvests.length} zbiorów)`;
+  if (dashAlerts) dashAlerts.innerText = `${alertHives.length} uli`;
+  if (dashAlertDetails) {
+    dashAlertDetails.innerText = alertHives.length > 0 ? alertHives.join(', ') : 'Wszystko w porządku ✅';
+  }
+
+  // Wykres słupkowy cukru na ul
+  const chartBox = document.getElementById('dash-sugar-chart');
+  if (chartBox) {
+    const maxKg = Math.max(1, ...sugarPerHive.map(x => x.kg));
+    chartBox.innerHTML = sugarPerHive.map(item => {
+      const pct = Math.round((item.kg / maxKg) * 100);
+      return `
+        <div class="sugar-bar-row">
+          <div class="sugar-bar-label">Ul ${item.hive}</div>
+          <div class="sugar-bar-track"><div class="sugar-bar-fill" style="width:${pct}%"></div></div>
+          <div class="sugar-bar-val">${item.kg.toFixed(1)} kg</div>
+        </div>`;
+    }).join('');
+  }
+}
+
+// ==========================================
+// MODUŁ MIODOBRANIA (W ZAKŁADCE ARKUSZ)
+// ==========================================
+function setPozytek(name) {
+  const input = document.getElementById('input-harvest-pozytek');
+  if (input) input.value = name;
+}
+
+function initHarvestForm() {
+  const form = document.getElementById('harvest-form');
+  const dateInput = document.getElementById('input-harvest-date');
+  if (dateInput && !dateInput.value) dateInput.value = getCurrentLocalISO();
+  if (!form) return;
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const isEdit = !!form.dataset.editId;
+    const recordId = isEdit ? form.dataset.editId : 'harv_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+
+    const hiveVal = document.getElementById('select-harvest-hive')?.value || 'CAŁA PASIEKA';
+    const dateVal = document.getElementById('input-harvest-date')?.value || getCurrentLocalISO();
+    const pozytekVal = (document.getElementById('input-harvest-pozytek')?.value || '').trim();
+    const ramkiVal = document.getElementById('input-harvest-ramki')?.value || '0';
+    const kgVal = document.getElementById('input-harvest-kg')?.value || '0';
+    const notesVal = (document.getElementById('input-harvest-notes')?.value || '').trim();
+
+    if (!pozytekVal) {
+      showToast("Wpisz rodzaj pożytku!", "warning");
+      return;
+    }
+
+    const payload = {
+      id: recordId,
+      timestamp: new Date(dateVal).toISOString(),
+      hiveNum: String(hiveVal),
+      pozytek: pozytekVal,
+      ramki: String(ramkiVal),
+      kgMiodu: String(kgVal),
+      uwagi: notesVal,
+      updatedAt: Date.now().toString(),
+      syncStatus: 'pending_save'
+    };
+
+    saveLocalRecord('harvest', payload);
+    loadStateFromLocal();
+    resetHarvestForm();
+    showToast(isEdit ? "Zaktualizowano miodobranie! 🍯" : "Zapisano zbiór miodu! 🍯", "success");
+    if (navigator.onLine) syncData(false);
+  });
+}
+
+function resetHarvestForm() {
+  const form = document.getElementById('harvest-form');
+  if (form) delete form.dataset.editId;
+  const title = document.getElementById('harvest-form-title');
+  if (title) title.innerText = '🍯 Miodobranie – Dodaj Zbiór';
+  const btn = document.getElementById('btn-submit-harvest');
+  if (btn) btn.innerHTML = '💾 ZAPISZ ZBIÓR MIODU';
+  const cancelBtn = document.getElementById('btn-cancel-harvest-edit');
+  if (cancelBtn) cancelBtn.classList.add('hidden');
+  const p = document.getElementById('input-harvest-pozytek'); if (p) p.value = '';
+  const r = document.getElementById('input-harvest-ramki'); if (r) r.value = '10';
+  const k = document.getElementById('input-harvest-kg'); if (k) k.value = '15.0';
+  const n = document.getElementById('input-harvest-notes'); if (n) n.value = '';
+  const d = document.getElementById('input-harvest-date'); if (d) d.value = getCurrentLocalISO();
+}
+
+function editHarvestRecord(id) {
+  const rec = state.harvests.find(r => r.id === id);
+  if (!rec) return;
+
+  const sheetBtn = document.querySelector('.tab-btn[data-tab="tab-sheet"]');
+  if (sheetBtn && !sheetBtn.classList.contains('active')) sheetBtn.click();
+
+  const form = document.getElementById('harvest-form');
+  if (form) form.dataset.editId = id;
+  const title = document.getElementById('harvest-form-title');
+  if (title) title.innerText = '✏️ Edycja Miodobrania';
+  const btn = document.getElementById('btn-submit-harvest');
+  if (btn) btn.innerHTML = '💾 ZAKTUALIZUJ ZBIÓR';
+  const cancelBtn = document.getElementById('btn-cancel-harvest-edit');
+  if (cancelBtn) cancelBtn.classList.remove('hidden');
+
+  const sel = document.getElementById('select-harvest-hive');
+  if (sel) sel.value = String(rec.hiveNum || 'CAŁA PASIEKA');
+
+  const tzOffset = new Date().getTimezoneOffset() * 60000;
+  let parsedDate = new Date(rec.timestamp);
+  if (isNaN(parsedDate.getTime())) parsedDate = new Date();
+  const dInput = document.getElementById('input-harvest-date');
+  if (dInput) dInput.value = (new Date(parsedDate - tzOffset)).toISOString().slice(0, 16);
+
+  const p = document.getElementById('input-harvest-pozytek'); if (p) p.value = rec.pozytek || '';
+  const r = document.getElementById('input-harvest-ramki'); if (r) r.value = rec.ramki || '0';
+  const k = document.getElementById('input-harvest-kg'); if (k) k.value = rec.kgMiodu || '0';
+  const n = document.getElementById('input-harvest-notes'); if (n) n.value = rec.uwagi || '';
+
+  if (form) form.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 // ==========================================
@@ -744,7 +1107,6 @@ function renderTodos() {
   if (currentTodoFilter === 'PENDING') displayList = pendingList;
   else if (currentTodoFilter === 'DONE') displayList = doneList;
 
-  // Najpierw niewykonane, potem wykonane, w ramach grup od najnowszych
   displayList = displayList.slice().sort((a, b) => {
     const dA = isTodoDone(a) ? 1 : 0;
     const dB = isTodoDone(b) ? 1 : 0;
@@ -763,7 +1125,7 @@ function renderTodos() {
 // FORMULARZE PRZEGLĄDÓW, KARMIENIA, LECZENIA, IZO
 // ==========================================
 function initForms() {
-  TYPES.forEach(type => {
+  ['inspection', 'feeding', 'treatment', 'izo'].forEach(type => {
     const form = document.getElementById(`${type}-form`);
     if (!form) return;
     form.addEventListener('submit', (e) => {
@@ -790,12 +1152,15 @@ function initForms() {
             rawPlan = `[X] ${cleanTodoText(rawPlan)}`;
           }
         }
+        const broodUnknown = document.getElementById('ramki-czerwiu-unknown')?.checked;
+        const broodVal = broodUnknown ? 'NIE WIEM' : (document.getElementById('ramki-czerwiu')?.value || '0');
+
         payload = {
           ...payload,
           matka: document.querySelector('input[name="matka"]:checked')?.value || '',
           jaja: document.querySelector('input[name="jaja"]:checked')?.value || '',
           pokarm: document.querySelector('input[name="pokarm"]:checked')?.value || '',
-          ramkiCzerwiu: document.getElementById('ramki-czerwiu')?.value || '0',
+          ramkiCzerwiu: broodVal,
           rodzina: document.querySelector('input[name="rodzina"]:checked')?.value || '',
           polkorpus: document.querySelector('input[name="polkorpus"]:checked')?.value || '0',
           dzialania: document.getElementById('input-dzialania')?.value || '',
@@ -843,13 +1208,18 @@ function deleteRecord(id, type, currentHiveNum = null) {
     item.updatedAt = Date.now().toString();
     saveLocalRecord(type, item);
     loadStateFromLocal();
-    if (hiveToRefresh && parseInt(hiveToRefresh, 10) <= 18) renderLocalHistory(type, hiveToRefresh);
+    if (type !== 'harvest' && hiveToRefresh && parseInt(hiveToRefresh, 10) <= 18) renderLocalHistory(type, hiveToRefresh);
     showToast("Wpis usunięty.", "warning");
     if (navigator.onLine) syncData(false);
   }
 }
 
 function editRecord(id, type) {
+  if (type === 'harvest') {
+    editHarvestRecord(id);
+    return;
+  }
+
   const record = state[type + 's'].find(r => r.id === id);
   if (!record) return;
 
@@ -875,7 +1245,18 @@ function editRecord(id, type) {
     const m = document.querySelector(`input[name="matka"][value="${record.matka}"]`); if (m) m.checked = true;
     const j = document.querySelector(`input[name="jaja"][value="${record.jaja}"]`); if (j) j.checked = true;
     const p = document.querySelector(`input[name="pokarm"][value="${record.pokarm}"]`); if (p) p.checked = true;
-    const rc = document.getElementById('ramki-czerwiu'); if (rc) rc.value = record.ramkiCzerwiu;
+
+    const cbUnknown = document.getElementById('ramki-czerwiu-unknown');
+    const rc = document.getElementById('ramki-czerwiu');
+    if (String(record.ramkiCzerwiu).toUpperCase() === 'NIE WIEM') {
+      if (cbUnknown) cbUnknown.checked = true;
+      toggleBroodUnknown();
+    } else {
+      if (cbUnknown) cbUnknown.checked = false;
+      toggleBroodUnknown();
+      if (rc) rc.value = record.ramkiCzerwiu;
+    }
+
     const rodz = document.querySelector(`input[name="rodzina"][value="${record.rodzina}"]`); if (rodz) rodz.checked = true;
     const polk = document.querySelector(`input[name="polkorpus"][value="${record.polkorpus}"]`); if (polk) polk.checked = true;
     const dzial = document.getElementById('input-dzialania'); if (dzial) dzial.value = record.dzialania;
@@ -900,7 +1281,7 @@ function editRecord(id, type) {
 }
 
 // ==========================================
-// NAWIGACJA, ULE I OPISY MATEK
+// NAWIGACJA, ULE I GENEALOGIA MATEK (OPALITEK + DATA)
 // ==========================================
 function initTabs() {
   document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -918,7 +1299,13 @@ function initTabs() {
         if (dateInput && form && !form.dataset.editId) dateInput.value = getCurrentLocalISO();
         renderTodos();
       }
-      if (targetTabId === 'tab-sheet') renderGlobalTables();
+      if (targetTabId === 'tab-sheet') {
+        const hDate = document.getElementById('input-harvest-date');
+        const hForm = document.getElementById('harvest-form');
+        if (hDate && hForm && !hForm.dataset.editId) hDate.value = getCurrentLocalISO();
+        renderDashboardAndSummary();
+        renderGlobalTables();
+      }
     });
   });
 }
@@ -937,21 +1324,50 @@ function goToHistory(pluralType) {
   }, 100);
 }
 
+function getQueenData(hiveNum) {
+  const rec = (state.inspections || []).find(r => r.id === `queen_hive_${hiveNum}` && r.syncStatus !== 'pending_delete');
+  let note = '';
+  let color = '';
+  let date = '';
+
+  if (rec) {
+    note = rec.dzialania || '';
+    color = OPALITEK_COLORS[rec.matka] ? rec.matka : '';
+    date = (rec.jaja && /^\d{4}-\d{2}-\d{2}$/.test(String(rec.jaja))) ? String(rec.jaja) : '';
+  } else {
+    try {
+      note = localStorage.getItem(`pasieka_queen_${hiveNum}`) || '';
+      color = localStorage.getItem(`pasieka_queen_color_${hiveNum}`) || '';
+      date = localStorage.getItem(`pasieka_queen_date_${hiveNum}`) || '';
+    } catch (e) {}
+  }
+  return { note, color, date };
+}
+
 function saveQueenNote(hiveNum) {
   const input = document.getElementById(`queen-note-${hiveNum}`);
+  const colorSel = document.getElementById(`queen-color-${hiveNum}`);
+  const dateInp = document.getElementById(`queen-date-${hiveNum}`);
   if (!input) return;
+
   const noteText = input.value.trim();
+  const colorVal = colorSel ? colorSel.value : '';
+  const dateVal = dateInp ? dateInp.value : '';
   const recordId = `queen_hive_${hiveNum}`;
 
-  try { localStorage.setItem(`pasieka_queen_${hiveNum}`, noteText); } catch (e) {}
+  try {
+    localStorage.setItem(`pasieka_queen_${hiveNum}`, noteText);
+    localStorage.setItem(`pasieka_queen_color_${hiveNum}`, colorVal);
+    localStorage.setItem(`pasieka_queen_date_${hiveNum}`, dateVal);
+  } catch (e) {}
 
   const payload = {
     id: recordId,
     timestamp: new Date().toISOString(),
     hiveNum: String(hiveNum),
     rodzina: 'OPIS_MATKI',
-    matka: 'TAK',
-    jaja: 'TAK',
+    matka: colorVal || 'TAK',
+    jaja: dateVal || 'TAK',
     ramkiCzerwiu: '0',
     pokarm: 'OK',
     polkorpus: '0',
@@ -963,34 +1379,44 @@ function saveQueenNote(hiveNum) {
 
   saveLocalRecord('inspection', payload);
   loadStateFromLocal();
-  showToast(`Zapisano matkę Ula ${hiveNum} 👑`, 'success');
+  showToast(`Zapisano dane matki Ula ${hiveNum} 👑`, 'success');
   if (navigator.onLine) syncData(false);
 }
 
-function getQueenNote(hiveNum) {
-  const rec = (state.inspections || []).find(r => r.id === `queen_hive_${hiveNum}` && r.syncStatus !== 'pending_delete');
-  if (rec && rec.dzialania !== undefined) return rec.dzialania;
-  try { return localStorage.getItem(`pasieka_queen_${hiveNum}`) || ''; } catch (e) { return ''; }
-}
-
 function initHives() {
+  const colorOptionsHtml = Object.entries(OPALITEK_COLORS)
+    .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
+    .join('');
+
   const renderGrid = (start, end, gridId) => {
     const grid = document.getElementById(gridId);
     if (!grid) return;
     let html = '';
     for (let i = start; i <= end; i++) {
-      const qNote = getQueenNote(i).replace(/"/g, '&quot;');
+      const q = getQueenData(i);
+      const safeNote = q.note.replace(/"/g, '&quot;');
+      const colInfo = OPALITEK_COLORS[q.color] || OPALITEK_COLORS[''];
       html += `
-        <div class="hive-card">
+        <div class="hive-card" id="hive-card-${i}">
+          <div id="hive-alert-banner-${i}" class="hive-alert-banner hidden"></div>
           <div class="hive-card-top">
             <div class="hive-number-prominent">Ul ${i}</div>
             <div class="queen-note-box">
-              <span>👑</span>
-              <input type="text" id="queen-note-${i}" value="${qNote}" placeholder="Opis matki (np. Krainka 25)" onchange="saveQueenNote(${i})">
-              <button type="button" class="btn-queen-save" onclick="saveQueenNote(${i})" title="Zapisz opis matki">💾</button>
+              <span id="queen-dot-${i}" class="opalitek-dot" style="background:${colInfo.hex}; border-color:${colInfo.border};" title="Kolor opalitka"></span>
+              <input type="text" id="queen-note-${i}" value="${safeNote}" placeholder="Matka (np. Krainka 25)" onchange="saveQueenNote(${i})">
+              <button type="button" class="btn-queen-save" onclick="saveQueenNote(${i})" title="Zapisz dane matki">💾</button>
             </div>
           </div>
-          <div id="hive-desc-${i}" style="margin: 8px 0; min-height: 4.5rem;">
+          <div class="queen-meta-row">
+            <select id="queen-color-${i}" class="queen-select-mini" onchange="saveQueenNote(${i})" title="Kolor opalitka">
+              ${colorOptionsHtml}
+            </select>
+            <input type="date" id="queen-date-${i}" class="queen-date-mini" value="${q.date}" onchange="saveQueenNote(${i})" title="Data poddania / unasiennienia matki">
+          </div>
+          <div style="margin-top:6px;">
+            <span id="hive-sugar-badge-${i}" class="hive-sugar-badge">🍚 0.0 kg cukru</span>
+          </div>
+          <div id="hive-desc-${i}" style="margin: 6px 0 8px 0; min-height: 4.5rem;">
             <span style="color:#9ca3af; font-style:italic; font-size:0.85rem;">Brak historii przeglądów</span>
           </div>
           <div style="display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap;">
@@ -1010,8 +1436,45 @@ function initHives() {
 
 function updateHiveCards() {
   for (let i = 1; i <= 18; i++) {
+    const q = getQueenData(i);
     const qInput = document.getElementById(`queen-note-${i}`);
-    if (qInput && document.activeElement !== qInput) qInput.value = getQueenNote(i);
+    if (qInput && document.activeElement !== qInput) qInput.value = q.note;
+
+    const qColor = document.getElementById(`queen-color-${i}`);
+    if (qColor && document.activeElement !== qColor) qColor.value = q.color;
+
+    const qDate = document.getElementById(`queen-date-${i}`);
+    if (qDate && document.activeElement !== qDate) qDate.value = q.date;
+
+    const qDot = document.getElementById(`queen-dot-${i}`);
+    if (qDot) {
+      const colInfo = OPALITEK_COLORS[q.color] || OPALITEK_COLORS[''];
+      qDot.style.background = colInfo.hex;
+      qDot.style.borderColor = colInfo.border;
+    }
+
+    // Suma cukru na kafelku ula
+    const sugarTotal = getHiveSugarTotal(i);
+    const sugarBadge = document.getElementById(`hive-sugar-badge-${i}`);
+    if (sugarBadge) {
+      sugarBadge.innerText = `🍚 ${sugarTotal.toFixed(1)} kg cukru`;
+    }
+
+    // Alerty na kafelku ula
+    const alerts = getHiveAlerts(i);
+    const cardEl = document.getElementById(`hive-card-${i}`);
+    const bannerEl = document.getElementById(`hive-alert-banner-${i}`);
+    if (cardEl && bannerEl) {
+      if (alerts.length > 0) {
+        cardEl.classList.add('hive-alert');
+        bannerEl.classList.remove('hidden');
+        bannerEl.innerHTML = `⚠️ ${alerts.join(' • ')}`;
+      } else {
+        cardEl.classList.remove('hive-alert');
+        bannerEl.classList.add('hidden');
+        bannerEl.innerHTML = '';
+      }
+    }
 
     let descDiv = document.getElementById(`hive-desc-${i}`);
     if (!descDiv) continue;
@@ -1023,6 +1486,7 @@ function updateHiveCards() {
       let last = hiveInspections[0];
       const planClean = cleanTodoText(last.przyszleDzialania);
       const planDone = isTodoDone(last);
+      const broodDisplay = String(last.ramkiCzerwiu).toUpperCase() === 'NIE WIEM' ? 'NIE WIEM' : `${last.ramkiCzerwiu || '0'} r.`;
       descDiv.innerHTML = `
         <div class="hive-last-inspection">
           <div class="hive-last-header">
@@ -1032,7 +1496,7 @@ function updateHiveCards() {
           <div class="hive-last-grid">
             <div>👑 Matka: <b>${last.matka || '-'}</b></div>
             <div>🥚 Jaja: <b>${last.jaja || '-'}</b></div>
-            <div>🪮 Czerw: <b>${last.ramkiCzerwiu || '0'} r.</b></div>
+            <div>🪮 Czerw: <b>${broodDisplay}</b></div>
             <div>🍯 Pokarm: <b>${last.pokarm || '-'}</b></div>
             <div>📦 Nadstawki: <b>${last.polkorpus || '0'}</b></div>
           </div>
@@ -1064,6 +1528,12 @@ function openForm(type, hiveNum) {
   const inputDate = document.getElementById(`input-${type === 'inspection' ? '' : type + '-'}date`);
   if (inputDate) inputDate.value = nowStr;
   if (type === 'izo') updateIzoLeczenieDate(nowStr);
+
+  if (type === 'inspection') {
+    const cbUnknown = document.getElementById('ramki-czerwiu-unknown');
+    if (cbUnknown) cbUnknown.checked = false;
+    toggleBroodUnknown();
+  }
 
   const form = document.getElementById(`${type}-form`);
   if (form) delete form.dataset.editId;
@@ -1111,9 +1581,10 @@ function getSortedRecords(pluralType) {
     if (cfg.key === 'timestamp') {
       valA = new Date(valA || 0).getTime();
       valB = new Date(valB || 0).getTime();
-    } else if (['hiveNum', 'ramkiCzerwiu', 'polkorpus', 'kgCukru', 'ramka'].includes(cfg.key)) {
-      valA = parseFloat(valA) || 0;
-      valB = parseFloat(valB) || 0;
+    } else if (['hiveNum', 'ramkiCzerwiu', 'polkorpus', 'kgCukru', 'ramka', 'ramki', 'kgMiodu'].includes(cfg.key)) {
+      const nA = parseFloat(valA), nB = parseFloat(valB);
+      if (!isNaN(nA) && !isNaN(nB)) { valA = nA; valB = nB; }
+      else { valA = String(valA || '').toLowerCase(); valB = String(valB || '').toLowerCase(); }
     } else {
       valA = String(valA || '').toLowerCase();
       valB = String(valB || '').toLowerCase();
@@ -1147,6 +1618,12 @@ function renderGlobalTables() {
   renderSortableHeader('feedings', [
     { key: 'timestamp', label: 'Data i Czas' }, { key: 'hiveNum', label: 'Ul' },
     { key: 'kgCukru', label: 'Ilość (kg)' }, { key: 'uwagi', label: 'Uwagi / Syrop' },
+    { key: null, label: 'Akcje' }
+  ]);
+  renderSortableHeader('harvests', [
+    { key: 'timestamp', label: 'Data' }, { key: 'hiveNum', label: 'Ul / Pasieka' },
+    { key: 'pozytek', label: 'Pożytek' }, { key: 'ramki', label: 'Ramki' },
+    { key: 'kgMiodu', label: 'Miód (kg)' }, { key: 'uwagi', label: 'Uwagi' },
     { key: null, label: 'Akcje' }
   ]);
   renderSortableHeader('treatments', [
@@ -1184,6 +1661,26 @@ function renderGlobalTables() {
         <button type="button" onclick="deleteRecord('${r.id}', 'feeding')" class="btn-small" style="background:#dc2626; color:white;">🗑️</button>
       </td>
     </tr>`).join('');
+
+  const tbodyHarv = document.getElementById('harvests-tbody');
+  if (tbodyHarv) {
+    const harvList = getSortedRecords('harvests');
+    tbodyHarv.innerHTML = harvList.length === 0
+      ? '<tr><td colspan="7" style="text-align:center; color:#6b7280; font-style:italic;">Brak zapisanych miodobrań.</td></tr>'
+      : harvList.map(r => `
+      <tr>
+        <td>${fd(r.timestamp)} ${r.syncStatus === 'pending_save' ? '🟠' : ''}</td>
+        <td><b>${formatHarvestScope(r.hiveNum)}</b></td>
+        <td>${r.pozytek || ''}</td>
+        <td>${r.ramki || '0'}</td>
+        <td><b>${r.kgMiodu || '0'} kg</b></td>
+        <td>${r.uwagi || ''}</td>
+        <td>
+          <button type="button" onclick="editRecord('${r.id}', 'harvest')" class="btn-small">✏️</button>
+          <button type="button" onclick="deleteRecord('${r.id}', 'harvest')" class="btn-small" style="background:#dc2626; color:white;">🗑️</button>
+        </td>
+      </tr>`).join('');
+  }
 
   const tbodyTreat = document.getElementById('treatments-tbody');
   if (tbodyTreat) tbodyTreat.innerHTML = getSortedRecords('treatments').map(r => `
